@@ -1,7 +1,7 @@
 {
   "properties": {
     "displayName": "Enforce custom rules on Application Gateway WAF policies",
-    "description": "Enforces supplied Application Gateway custom rules at their configured priorities. Moves existing rules below managed rules while preserving their priority order.",
+    "description": "Enforces supplied Application Gateway custom rules at their configured priorities. Moves existing rules below a 20-priority buffer while preserving their priority order.",
     "policyType": "Custom",
     "mode": "All",
     "metadata": {
@@ -13,7 +13,7 @@
         "type": "Array",
         "metadata": {
           "displayName": "Custom WAF rules",
-          "description": "An array of 1 through 10 Application Gateway custom rule objects, with 1 through 10 conditions per rule and 1 through 10 match variables per condition. Names receive PolicyEnforced unless already suffixed. Managed priorities must be unique and between 1 and 100. Existing rules are moved below managed rules, preserving their priority order."
+          "description": "An array of 1 through 10 Application Gateway custom rule objects, with 1 through 10 conditions per rule and 1 through 10 match variables per condition. Names receive PolicyEnforced unless already suffixed. Managed priorities must be unique and between 1 and 100. Existing rules are moved below a 20-priority buffer after managed rules, preserving their priority order."
         }
       },
       "ruleAction": {
@@ -160,7 +160,7 @@
                                 "allOf": [
                                   {
                                     "value": "[coalesce(current('Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies/customRules[*].priority'), 0)]",
-                                    "lessOrEquals": "[current('requiredRule').priority]"
+                                    "lessOrEquals": "[add(current('requiredRule').priority, 20)]"
                                   },
                                   {
                                     "count": {
@@ -312,7 +312,7 @@
                           "managedPriorities": "[map(variables('requiredRules'), lambda('rule', lambdaVariables('rule').priority))]",
                           "validatedPriorities": "[if(equals(length(union(variables('managedPriorities'), variables('managedPriorities'))), length(variables('managedPriorities'))), variables('managedPriorities'), fail('Managed rules must have distinct priorities.'))]",
                           "sortedUnmanagedRules": "[sort(variables('unmanagedRules'), lambda('a', 'b', less(lambdaVariables('a').priority, lambdaVariables('b').priority)))]",
-                          "plannedUnmanaged": "[reduce(variables('sortedUnmanagedRules'), createObject('rules', createArray(), 'lastPriority', max(variables('validatedPriorities'))), lambda('state', 'rule', createObject('rules', concat(lambdaVariables('state').rules, createArray(union(lambdaVariables('rule'), createObject('priority', if(lessOrEquals(max(lambdaVariables('rule').priority, add(lambdaVariables('state').lastPriority, 1)), 100), max(lambdaVariables('rule').priority, add(lambdaVariables('state').lastPriority, 1)), fail('Not enough priorities remain below the managed rules.')))))), 'lastPriority', max(lambdaVariables('rule').priority, add(lambdaVariables('state').lastPriority, 1)))))]"
+                          "plannedUnmanaged": "[reduce(variables('sortedUnmanagedRules'), createObject('rules', createArray(), 'lastPriority', add(max(variables('validatedPriorities')), 20)), lambda('state', 'rule', createObject('rules', concat(lambdaVariables('state').rules, createArray(union(lambdaVariables('rule'), createObject('priority', if(lessOrEquals(max(lambdaVariables('rule').priority, add(lambdaVariables('state').lastPriority, 1)), 100), max(lambdaVariables('rule').priority, add(lambdaVariables('state').lastPriority, 1)), fail('Not enough priorities remain below the managed rules and 20-priority buffer.')))))), 'lastPriority', max(lambdaVariables('rule').priority, add(lambdaVariables('state').lastPriority, 1)))))]"
                         },
                         "resources": [
                           {
