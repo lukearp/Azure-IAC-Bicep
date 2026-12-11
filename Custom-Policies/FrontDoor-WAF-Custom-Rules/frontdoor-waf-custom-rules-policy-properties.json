@@ -304,7 +304,7 @@
                           "value": "[parameters('policyResourceId')]"
                         },
                         "currentPolicy": {
-                          "value": "[reference(parameters('policyResourceId'), '2025-03-01', 'Full')]"
+                          "value": "[reference(parameters('policyResourceId'), '2026-04-01', 'Full')]"
                         },
                         "customRules": {
                           "value": "[parameters('customRules')]"
@@ -368,14 +368,14 @@
                           {
                             "condition": "[not(empty(variables('changedRules')))]",
                             "type": "Microsoft.Network/frontdoorwebapplicationfirewallpolicies",
-                            "apiVersion": "2025-03-01",
+                            "apiVersion": "2026-04-01",
                             "name": "[last(split(parameters('policyResourceId'), '/'))]",
                             "location": "[parameters('currentPolicy').location]",
                             "tags": "[coalesce(tryGet(parameters('currentPolicy'), 'tags'), createObject())]",
                             "sku": "[coalesce(tryGet(parameters('currentPolicy'), 'sku'), createObject('name', 'Classic_AzureFrontDoor'))]",
                             "properties": {
                               "policySettings": "[coalesce(tryGet(parameters('currentPolicy').properties, 'policySettings'), createObject())]",
-                              "managedRules": "[coalesce(tryGet(parameters('currentPolicy').properties), createObject('managedRuleSets', createArray(),'exceptionsList', createObject('exceptions', createArray()) ))]",
+                              "managedRules": "[coalesce(tryGet(parameters('currentPolicy').properties, 'managedRules'), createObject('managedRuleSets', createArray(),'exceptionsList', createObject('exceptions', createArray()) ))]",
                               "customRules": {
                                 "rules": "[variables('finalRules')]"
                               }
