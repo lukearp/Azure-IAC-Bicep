@@ -331,7 +331,7 @@
                           "value": "[parameters('policyResourceId')]"
                         },
                         "currentPolicy": {
-                          "value": "[reference(parameters('policyResourceId'), '2025-03-01', 'Full')]"
+                          "value": "[reference(parameters('policyResourceId'), '2026-05-01', 'Full')]"
                         },
                         "customRules": {
                           "value": "[parameters('customRules')]"
@@ -404,7 +404,7 @@
                           {
                             "condition": "[not(empty(variables('changedRules')))]",
                             "type": "Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies",
-                            "apiVersion": "2025-03-01",
+                            "apiVersion": "2026-05-01",
                             "name": "[last(split(parameters('policyResourceId'), '/'))]",
                             "location": "[parameters('currentPolicy').location]",
                             "tags": "[coalesce(tryGet(parameters('currentPolicy'), 'tags'), createObject())]",
