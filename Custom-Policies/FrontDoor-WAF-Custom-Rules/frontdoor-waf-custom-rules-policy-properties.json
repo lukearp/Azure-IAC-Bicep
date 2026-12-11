@@ -22,7 +22,15 @@
           "displayName": "Enforced custom rule action",
           "description": "ARM action applied to every supplied rule. FromRule uses each object's action instead. Only matching PolicyEnforced rules are managed."
         },
-        "allowedValues": ["FromRule", "Allow", "Block", "Log", "Redirect", "JSChallenge", "CAPTCHA"],
+        "allowedValues": [
+          "FromRule",
+          "Allow",
+          "Block",
+          "Log",
+          "Redirect",
+          "JSChallenge",
+          "CAPTCHA"
+        ],
         "defaultValue": "Log"
       },
       "effect": {
@@ -270,7 +278,15 @@
                   "ruleAction": {
                     "type": "string",
                     "defaultValue": "Log",
-                    "allowedValues": ["FromRule", "Allow", "Block", "Log", "Redirect", "JSChallenge", "CAPTCHA"]
+                    "allowedValues": [
+                      "FromRule",
+                      "Allow",
+                      "Block",
+                      "Log",
+                      "Redirect",
+                      "JSChallenge",
+                      "CAPTCHA"
+                    ]
                   }
                 },
                 "resources": [
@@ -315,7 +331,15 @@
                           "ruleAction": {
                             "type": "string",
                             "defaultValue": "Log",
-                            "allowedValues": ["FromRule", "Allow", "Block", "Log", "Redirect", "JSChallenge", "CAPTCHA"]
+                            "allowedValues": [
+                              "FromRule",
+                              "Allow",
+                              "Block",
+                              "Log",
+                              "Redirect",
+                              "JSChallenge",
+                              "CAPTCHA"
+                            ]
                           }
                         },
                         "variables": {
@@ -351,7 +375,7 @@
                             "sku": "[coalesce(tryGet(parameters('currentPolicy'), 'sku'), createObject('name', 'Classic_AzureFrontDoor'))]",
                             "properties": {
                               "policySettings": "[coalesce(tryGet(parameters('currentPolicy').properties, 'policySettings'), createObject())]",
-                              "managedRules": "[coalesce(tryGet(parameters('currentPolicy').properties, 'managedRules'), createObject('managedRuleSets', createArray()))]",
+                              "managedRules": "[coalesce(tryGet(parameters('currentPolicy').properties), createObject('managedRuleSets', createArray(),'exceptionsList', createObject('exceptions', createArray()) ))]",
                               "customRules": {
                                 "rules": "[variables('finalRules')]"
                               }

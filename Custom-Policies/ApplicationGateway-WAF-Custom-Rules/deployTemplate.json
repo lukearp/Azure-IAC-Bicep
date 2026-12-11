@@ -1,0 +1,128 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "policyResourceId": {
+      "type": "string"
+    },
+    "customRules": {
+      "type": "array",
+      "minLength": 1,
+      "maxLength": 10
+    },
+    "ruleAction": {
+      "type": "string",
+      "defaultValue": "Log",
+      "allowedValues": [
+        "FromRule",
+        "Allow",
+        "Block",
+        "Log",
+        "JSChallenge"
+      ]
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[concat('configureWaf-', uniqueString(parameters('policyResourceId'), deployment().name))]",
+      "properties": {
+        "mode": "Incremental",
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "parameters": {
+          "policyResourceId": {
+            "value": "[parameters('policyResourceId')]"
+          },
+          "currentPolicy": {
+            "value": "[reference(parameters('policyResourceId'), '2025-03-01', 'Full')]"
+          },
+          "customRules": {
+            "value": "[parameters('customRules')]"
+          },
+          "ruleAction": {
+            "value": "[parameters('ruleAction')]"
+          },
+          "invalidRuleCount": {
+            "value": "[length(filter(parameters('customRules'), lambda('rule', or(less(lambdaVariables('rule').priority, 1), greater(lambdaVariables('rule').priority, 100), empty(lambdaVariables('rule').matchConditions), greater(length(lambdaVariables('rule').matchConditions), 10), not(empty(filter(lambdaVariables('rule').matchConditions, lambda('matchCondition', or(empty(lambdaVariables('matchCondition').matchVariables), greater(length(lambdaVariables('matchCondition').matchVariables), 10))))))))))]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "policyResourceId": {
+              "type": "string"
+            },
+            "currentPolicy": {
+              "type": "object"
+            },
+            "customRules": {
+              "type": "array",
+              "minLength": 1,
+              "maxLength": 10
+            },
+            "ruleAction": {
+              "type": "string",
+              "defaultValue": "Log",
+              "allowedValues": [
+                "FromRule",
+                "Allow",
+                "Block",
+                "Log",
+                "JSChallenge"
+              ]
+            },
+            "invalidRuleCount": {
+              "type": "int",
+              "minValue": 0,
+              "maxValue": 0,
+              "metadata": {
+                "description": "Internal validation: must be zero. Each rule needs priority 1-100, 1-10 match conditions, and 1-10 match variables per condition."
+              }
+            }
+          },
+          "variables": {
+            "ruleDefaults": {
+              "state": "Enabled",
+              "groupByUserSession": []
+            },
+            "conditionDefaults": {
+              "negationConditon": false,
+              "transforms": []
+            },
+            "existingRules": "[coalesce(tryGet(parameters('currentPolicy').properties, 'customRules'), createArray())]",
+            "suppliedRules": "[map(parameters('customRules'), lambda('rule', union(variables('ruleDefaults'), toObject(filter(items(lambdaVariables('rule')), lambda('property', not(equals(lambdaVariables('property').key, 'etag')))), lambda('property', lambdaVariables('property').key), lambda('property', lambdaVariables('property').value)), createObject('name', if(endsWith(toLower(lambdaVariables('rule').name), 'policyenforced'), lambdaVariables('rule').name, concat(lambdaVariables('rule').name, 'PolicyEnforced')), 'action', if(equals(parameters('ruleAction'), 'FromRule'), lambdaVariables('rule').action, parameters('ruleAction')), 'matchConditions', map(lambdaVariables('rule').matchConditions, lambda('matchCondition', union(variables('conditionDefaults'), lambdaVariables('matchCondition'), createObject('matchVariables', map(lambdaVariables('matchCondition').matchVariables, lambda('matchVariable', union(variables('matchVariableDefaults'), lambdaVariables('matchVariable'))))))))))))]",
+            "requiredRules": "[reduce(variables('suppliedRules'), createArray(), lambda('rules', 'rule', if(contains(map(lambdaVariables('rules'), lambda('priorRule', toLower(lambdaVariables('priorRule').name))), toLower(lambdaVariables('rule').name)), lambdaVariables('rules'), concat(lambdaVariables('rules'), createArray(lambdaVariables('rule'))))))]",
+            "requiredNames": "[map(variables('requiredRules'), lambda('rule', toLower(lambdaVariables('rule').name)))]",
+            "unmanagedRules": "[filter(variables('existingRules'), lambda('rule', not(contains(variables('requiredNames'), toLower(lambdaVariables('rule').name)))))]",
+            "mergedState": "[reduce(variables('requiredRules'), createObject('rules', createArray(), 'usedPriorities', map(variables('unmanagedRules'), lambda('rule', lambdaVariables('rule').priority))), lambda('state', 'rule', createObject('rules', concat(lambdaVariables('state').rules, createArray(union(lambdaVariables('rule'), createObject('priority', filter(concat(createArray(lambdaVariables('rule').priority), range(50, 51)), lambda('candidatePriority', not(contains(lambdaVariables('state').usedPriorities, lambdaVariables('candidatePriority')))))[0])))), 'usedPriorities', concat(lambdaVariables('state').usedPriorities, createArray(filter(concat(createArray(lambdaVariables('rule').priority), range(50, 51)), lambda('candidatePriority', not(contains(lambdaVariables('state').usedPriorities, lambdaVariables('candidatePriority')))))[0])))))]",
+            "comparableExistingRules": "[map(variables('existingRules'), lambda('rule', union(variables('ruleDefaults'), toObject(filter(items(lambdaVariables('rule')), lambda('property', not(equals(lambdaVariables('property').key, 'etag')))), lambda('property', lambdaVariables('property').key), lambda('property', lambdaVariables('property').value)), createObject('name', toLower(lambdaVariables('rule').name), 'matchConditions', map(lambdaVariables('rule').matchConditions, lambda('matchCondition', union(variables('conditionDefaults'), lambdaVariables('matchCondition'), createObject('matchVariables', map(lambdaVariables('matchCondition').matchVariables, lambda('matchVariable', union(variables('matchVariableDefaults'), lambdaVariables('matchVariable'))))))))))))]",
+            "changedRules": "[filter(variables('mergedState').rules, lambda('rule', not(contains(variables('comparableExistingRules'), union(lambdaVariables('rule'), createObject('name', toLower(lambdaVariables('rule').name)))))))]",
+            "finalRules": "[concat(map(variables('unmanagedRules'), lambda('rule', toObject(filter(items(lambdaVariables('rule')), lambda('property', not(equals(lambdaVariables('property').key, 'etag')))), lambda('property', lambdaVariables('property').key), lambda('property', lambdaVariables('property').value)))), variables('mergedState').rules)]",
+            "matchVariableDefaults": {
+              "selector": null
+            }
+          },
+          "resources": [
+            {
+              "condition": "[not(empty(variables('changedRules')))]",
+              "type": "Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies",
+              "apiVersion": "2025-03-01",
+              "name": "[last(split(parameters('policyResourceId'), '/'))]",
+              "location": "[parameters('currentPolicy').location]",
+              "tags": "[coalesce(tryGet(parameters('currentPolicy'), 'tags'), createObject())]",
+              "properties": {
+                "policySettings": "[coalesce(tryGet(parameters('currentPolicy').properties, 'policySettings'), createObject())]",
+                "managedRules": "[parameters('currentPolicy').properties.managedRules]",
+                "customRules": "[variables('finalRules')]"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
