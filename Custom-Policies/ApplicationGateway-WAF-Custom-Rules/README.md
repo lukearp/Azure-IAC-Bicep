@@ -2,7 +2,7 @@
 
 Enforces assignment-supplied custom rules on **Application Gateway WAF policy resources in the assignment scope**, including newly created policies. It uses the same management model as the [Front Door solution](../FrontDoor-WAF-Custom-Rules/README.md), but the Application Gateway rule schema and priority limits.
 
-Managed names end in `PolicyEnforced`. Unrelated rules, policy settings, managed-rule overrides, exclusions, and exceptions are preserved. This solution does not create Application Gateways, attach policies to gateways/listeners, or migrate legacy inline WAF configuration.
+Managed names end in `PolicyEnforced`. Unrelated rules are preserved, but their priorities may be increased. Policy settings, managed-rule overrides, exclusions, and exceptions are preserved. This solution does not create Application Gateways, attach policies to gateways/listeners, or migrate legacy inline WAF configuration.
 
 ## Files
 
@@ -21,7 +21,7 @@ Managed names end in `PolicyEnforced`. Unrelated rules, policy settings, managed
 
 ### Application Gateway schema
 
-This solution targets `Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies` using API `2025-03-01`. Do not supply Front Door rule objects.
+This solution targets `Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies` using API `2026-05-01`. Do not supply Front Door rule objects.
 
 | Setting | Application Gateway | Front Door |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ For a rate-limit rule, supply `ruleType: RateLimitRule`, an explicit `rateLimitD
 }
 ```
 
-Rate-limit duration and threshold are not copied from Front Door defaults. See the [Application Gateway custom-rule overview](https://learn.microsoft.com/en-us/azure/web-application-firewall/ag/custom-waf-rules-overview) and [API schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.network/2025-03-01/applicationgatewaywebapplicationfirewallpolicies) for supported values and restrictions.
+Rate-limit duration and threshold are not copied from Front Door defaults. See the [Application Gateway custom-rule overview](https://learn.microsoft.com/en-us/azure/web-application-firewall/ag/custom-waf-rules-overview) and [API schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.network/2026-05-01/applicationgatewaywebapplicationfirewallpolicies) for supported values and restrictions.
 
 ## Enforcement behavior
 
@@ -97,14 +97,14 @@ Rate-limit duration and threshold are not copied from Front Door defaults. See t
 - Appends `PolicyEnforced` once, case-insensitively: `PhpMultipartNesting20` becomes `PhpMultipartNesting20PolicyEnforced`. Names must start with a letter and contain only ASCII letters and digits. Leave room for the 14-character suffix within the 128-character rule-name limit: at most 114 characters before suffixing. Invalid characters are not automatically removed.
 - Only names supplied by this assignment are managed. Unsuffixed copies, unrelated rules, and suffixed rules belonging to other assignments are preserved. Duplicate normalized names use their first supplied definition.
 - Enforces the complete writable managed-rule configuration, including `state`, action, rule type, condition/variable/value/transform ordering, case-sensitive match values/selectors, rate-limit duration/threshold, and grouping. It is not just an existence or action check.
-- Plans managed rules in supplied-array order. Reserves unrelated priorities first and releases all priorities of this assignment's existing managed rules before replanning.
-- Keeps the requested priority when it is free, including requested priorities below 50. Otherwise allocates the **lowest unused priority from 50 through 100**, accounting for unrelated rules and earlier planned managed rules. For example, unrelated priorities `1`, `50`, and `52`, combined with requested priorities `1`, `1`, and `4`, yield managed priorities `51`, `53`, and `4`.
-- Compliance recognizes that deterministic priority plan. Moving a rule away from its allocated priority remains drift; an occupied requested priority does not cause endless remediation.
-- If all fallback priorities are occupied, remediation fails before writing the WAF policy, **even if values below 50 remain unused**. Application Gateway supports at most 100 custom rules; service quota or feature failures also fail deployment. No unrelated rule is deleted to make room.
+- Managed rules use their configured priorities, which must be unique after duplicate names are resolved. Existing managed priorities are released before replanning.
+- Leave **20 unused priorities** between the highest managed priority and the first unrelated rule. Unrelated rules are sorted by their current priorities and moved only as far down as necessary, preserving their relative order. For example, managed priorities `1` and `4` and unrelated priorities `1`, `50`, and `52` yield unrelated priorities `25`, `50`, and `52`.
+- Compliance checks both exact managed priorities and the 20-priority buffer. An unrelated rule placed in the buffer or ahead of it triggers remediation.
+- Duplicate managed priorities or insufficient space below the buffer cause remediation to fail before writing the WAF policy. For example, a managed rule at priority `80` leaves no room for an unrelated rule; priority `79` leaves room for one at `100`. With no unrelated rules, managed priorities may still reach `100`. Application Gateway supports at most 100 custom rules; service quota or feature failures also fail deployment. No unrelated rule is deleted to make room.
 - Normalizes omitted rule `state` to `Enabled`, omitted grouping to `[]`, omitted condition negation to `false`, omitted transforms to `[]`, and omitted nested selectors to `null`. Read-only custom-rule `etag` values are ignored for comparison and omitted from the write, including on preserved unrelated rules.
 - Missing, null, or empty `properties.customRules` is treated as an empty collection. Explicit nulls for other rule settings are not a substitute for valid API values.
 - Reads the latest full resource reference and passes it to a nested deployment, avoiding a self-referencing resource dependency. Derives the target resource name from its ID, not an optional snapshot `name`.
-- Writes only if at least one managed rule is missing or differs. Root snapshot metadata such as `condition`, `existing`, and `isConditionTrue` does not control this decision.
+- Writes only if a managed rule is missing or differs, or an unrelated rule must move. Root snapshot metadata such as `condition`, `existing`, and `isConditionTrue` does not control this decision.
 - Preserves regional location, tags, policy settings (including boolean request-body settings), and the complete required `managedRules` object, including exclusions and exceptions. Does not send Front Door SKU or read-only gateway/listener/path associations, resource state, provisioning state, or root/rule etags.
 - New and updated policies are evaluated after successful provisioning. Existing policies need a remediation task. Changing assignment rules or `ruleAction` requires a **new remediation task** for existing policies; retrying an old failed deployment reuses its old template and parameters.
 - Removing a name from the assignment does not delete a previously deployed rule; it simply stops managing that name.
@@ -113,7 +113,7 @@ Rate-limit duration and threshold are not copied from Front Door defaults. See t
 
 Azure Policy assignment arrays do not support the nested ARM parameter constraints used here. Empty or oversized rule arrays and unsupported rule/condition/variable bounds are noncompliant. Remediation enforces 1-10 supplied rules and rejects rules outside priority 1-100, 1-10 conditions, or 1-10 match variables before any WAF write. Its internal `invalidRuleCount` parameter must be zero and is computed by the enclosing template; it is not an assignment parameter.
 
-Compliance uses bounded value counts and fixed variable slots to remain within Azure Policy authoring/evaluation limits, including 100 nested value-count iterations. Larger rule sets can use separate assignments with distinct managed names. Do not let assignments enforce the same managed name with conflicting intent.
+Compliance uses bounded value counts and fixed variable slots to remain within Azure Policy authoring/evaluation limits, including 100 nested value-count iterations. Avoid multiple assignments on the same WAF policy: each assignment treats the other's rules as unrelated and tries to move them below its own rules, potentially causing conflicting remediations.
 
 The resource update is a read-then-write operation, not an atomic patch. Concurrent manual changes or competing remediations can overwrite one another. Coordinate edits and assignments. Start in audit mode, review the resulting rule configuration, and test a canary policy before broad remediation.
 
